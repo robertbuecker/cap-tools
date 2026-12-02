@@ -65,6 +65,10 @@ include_files = [
     ("cell_tool_icon.ico", "cell_tool_icon.ico"),
     ("cap_tools/finalization_viewer.ico", "finalization_viewer.ico"),
     ("cap_tools/finalization_viewer_icon.png", "finalization_viewer_icon.png"),
+    ("cap_tools/ini_wrangler.ico", "ini_wrangler.ico"),
+    ("cap_tools/ini_wrangler_icon.png", "ini_wrangler_icon.png"),
+    ("cap_tools/configuration_switcher.ico", "configuration_switcher.ico"),
+    ("cap_tools/configuration_switcher_icon.png", "configuration_switcher_icon.png"),
     ("calibrate_dd_icon.ico", "calibrate_dd_icon.ico"),
     _conda_library_bin("tcl86t.dll"),
     _conda_library_bin("tk86t.dll"),
@@ -228,6 +232,18 @@ executables = [
         "generate_learning_set.py",
         base=None,
         target_name="generate_learning_set.exe",
+    ),
+    Executable(
+        "ini_wrangler.py",
+        base="Win32GUI",
+        target_name="ini_wrangler.exe",
+        icon=str(ROOT / "cap_tools" / "ini_wrangler.ico"),
+    ),
+    Executable(
+        "configuration_switcher.py",
+        base="Win32GUI",
+        target_name="configuration_switcher.exe",
+        icon=str(ROOT / "cap_tools" / "configuration_switcher.ico"),
     ),
 ]
 

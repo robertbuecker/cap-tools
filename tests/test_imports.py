@@ -13,6 +13,7 @@ def test_public_modules_import():
         "cap_tools.ini_validation",
         "cap_tools.ini_wrangler_view_model",
         "cap_tools.ini_wrangler_gui",
+        "cap_tools.configuration_switcher_gui",
         "cap_tools.screening",
         "cap_tools.screening_viewer",
     ]:
@@ -44,6 +45,7 @@ def test_compatibility_launchers_are_thin():
         "finalization_viewer.py",
         "generate_learning_set.py",
         "screening_viewer.py",
+        "ini_wrangler.py",
     ]:
         text = (root / script).read_text(encoding="utf-8")
         assert "main_cli" in text
@@ -59,6 +61,7 @@ def test_console_script_targets_import():
         "cap-tools-finalization-viewer",
         "cap-tools-screening-viewer",
         "cap-tools-learning-set",
+        "cap-tools-configuration-switcher",
     }
 
     for target in scripts.values():

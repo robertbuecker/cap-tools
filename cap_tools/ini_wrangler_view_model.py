@@ -10,10 +10,12 @@ from pathlib import Path
 import shutil
 
 from cap_tools.ini_wrangler import (
-    DocumentDiff, IniDocument, Node, WranglerError, _decode, _insert, _tokens, _write,
+    DocumentDiff, IniDocument, Node, WranglerError, _decode, _insert, _tokens,
     apply_diff, diff_documents, dumps_ini, dumps_json, loads_ini, loads_json,
     read_ini, read_json,
 )
+from cap_tools.ini_storage import atomic_write as _write
+from cap_tools.ini_metadata import stamp_saved, timestamp, update_metadata
 from cap_tools.ini_validation import (
     ValidationFailed, ValidationFinding, ValidationPolicy, ValidationReport,
     _selector_tokens, apply_policy, dumps_policy, validate_document,
@@ -25,11 +27,52 @@ ACTIVE_INI_PATH = Path(r"C:\Xcalibur\CrysAlisINI\CrysAlisMicroEDConfig_ver3.ini"
 _UNSET = object()
 
 
+def require_cap_online_closed() -> None:
+    """Fail closed if CAP Online is running or its state cannot be checked."""
+    from cap_tools.utils import is_cap_online_running
+    try:
+        running = is_cap_online_running()
+    except OSError as exc:
+        raise WranglerError(f"Cannot check whether CrysAlisPro Online is running; active INI save blocked: {exc}") from exc
+    if running:
+        raise WranglerError("CrysAlisPro Online is running. Close it before saving the active instrument INI.")
+
+
 @dataclass(frozen=True)
 class ActiveSavePreview:
     destination: Path
     diff: DocumentDiff
     original_bytes: bytes | None
+
+
+def guarded_save(target, text, *, confirm_active=False, expected_bytes=_UNSET,
+                 before_write=None):
+    """Shared active-file checks and backup, with atomic replacement and readback."""
+    target = Path(target)
+    active = is_active_ini(target)
+    if active and not confirm_active:
+        raise WranglerError("Saving the active instrument INI requires explicit confirmation")
+    if active:
+        require_cap_online_closed()
+
+    def check():
+        if before_write:
+            before_write()
+        if expected_bytes is not _UNSET:
+            observed = target.read_bytes() if target.exists() else None
+            if observed != expected_bytes:
+                raise WranglerError("The active INI changed while confirmation was open. Review the changes and confirm again.")
+    check()
+    backup = backup_active_ini(target) if active and target.exists() else None
+    check()
+    if active:
+        require_cap_online_closed()
+    # Resolve aliases so replacing a symlink/hard-link name still updates CAP's file.
+    destination = ACTIVE_INI_PATH if active else target
+    _write(destination, text, overwrite=True)
+    if destination.read_bytes() != text.encode("utf-8"):
+        raise WranglerError(f"Saved file verification failed; inspect {destination} and backup {backup}")
+    return backup
 
 
 def is_active_ini(path: str | Path | None) -> bool:
@@ -256,6 +299,17 @@ class WranglerModel:
         self.revision += 1
         self._invalidate()
 
+    def edit_metadata(self, **values):
+        self.require_ready()
+        self._commit(update_metadata(self.current, **values))
+
+    def document_to_save(self):
+        self.require_ready()
+        if getattr(self, "_save_revision", None) != self.revision:
+            self._save_revision = self.revision
+            self._save_timestamp = timestamp()
+        return stamp_saved(self.current, self._save_timestamp)
+
     def set_json_draft(self, text: str):
         if self.current is None:
             raise WranglerError("Open a current file first")
@@ -283,8 +337,10 @@ class WranglerModel:
         self.json_draft = self._committed_json
         self._invalidate()
 
-    def _replace_entries(self, entries):
+    def _replace_entries(self, entries, *, additional_sections=()):
         result = IniDocument({section: {} for section in self.current.sections})
+        for section in additional_sections:
+            result.sections.setdefault(section, {})
         for (section, path), value in entries.items():
             try:
                 _insert(result.sections.setdefault(section, {}), path, value)
@@ -305,13 +361,16 @@ class WranglerModel:
         self.require_ready()
         if self.comparison is None:
             raise WranglerError("Open a comparison file first")
+        rows = self.aligned_rows()
+        if not keys or any(key not in rows or not rows[key].comparison_present for key in keys):
+            raise WranglerError("Select entries or groups present in the comparison file")
         entries, source = self.current.entries(), self.comparison.entries()
-        for section, tokens in keys:
-            identity = section, member_path(tokens)
-            if identity not in source:
-                raise WranglerError("Select comparison scalar entries to copy")
-            entries[identity] = source[identity]
-        self._replace_entries(entries)
+        selected = set(keys)
+        for (section, path), value in source.items():
+            tokens = tuple(_tokens(path))
+            if any((section, tokens[:length]) in selected for length in range(len(tokens) + 1)):
+                entries[section, path] = value
+        self._replace_entries(entries, additional_sections=(section for section, _ in keys))
 
     def delete_entries(self, keys: list[RowKey]):
         self.require_ready()
@@ -344,14 +403,15 @@ class WranglerModel:
         target = Path(path)
         if not is_active_ini(target):
             raise WranglerError("Destination is not the active instrument INI")
-        dumps_ini(self.current)
+        proposed = self.document_to_save()
+        dumps_ini(proposed)
         try:
             original = target.read_bytes()
         except FileNotFoundError:
             original = None
         before = (loads_ini(original.decode("utf-8-sig"), source=str(target))
                   if original is not None else IniDocument())
-        return ActiveSavePreview(target, diff_documents(before, self.current), original)
+        return ActiveSavePreview(target, diff_documents(before, proposed), original)
 
     def save(self, path: str | Path | None = None, *, confirm_active: bool = False,
              expected_active_bytes=_UNSET) -> Path | None:
@@ -364,29 +424,19 @@ class WranglerModel:
         if self.policy_path and target.resolve() == self.policy_path.resolve():
             raise WranglerError("Save must not overwrite the active policy")
         active = is_active_ini(target)
-        if active and not confirm_active:
-            raise WranglerError("Saving the active instrument INI requires explicit confirmation")
-        text = dumps_json(self.current) if not active and target.suffix.lower() == ".json" else dumps_ini(self.current)
-        if active and expected_active_bytes is not _UNSET:
-            try:
-                observed = target.read_bytes()
-            except FileNotFoundError:
-                observed = None
-            if observed != expected_active_bytes:
-                raise WranglerError("The active INI changed while confirmation was open. Review the changes and confirm again.")
-        # An unsuccessful backup aborts before the destination is opened for writing.
-        backup = None
-        if active:
-            try:
-                target.stat()
-            except FileNotFoundError:
-                pass
-            else:
-                backup = backup_active_ini(target)
-        _write(target, text, overwrite=True)
-        self.current_path = target
+        document = self.document_to_save()
+        text = dumps_json(document) if not active and target.suffix.lower() == ".json" else dumps_ini(document)
+        backup = guarded_save(target, text, confirm_active=confirm_active,
+                              expected_bytes=expected_active_bytes if active else _UNSET)
+        if dumps_json(document) != self._committed_json:
+            self.revision += 1
+            self._invalidate()
+        self.current = document
+        self._committed_json = self.json_draft = dumps_json(document)
+        self.current_path = ACTIVE_INI_PATH if active else target
         self._saved_json = self._committed_json
         self.last_backup_path = backup
+        self._save_revision = None
         return backup
 
     def export_diff(self, reverse=False) -> DocumentDiff:

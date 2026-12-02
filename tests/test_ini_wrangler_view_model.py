@@ -94,6 +94,67 @@ def test_transactional_edit_copy_delete_history():
     assert not state.can_redo
 
 
+def test_copy_groups_and_scalars_merges_sparse_entries_as_one_undo():
+    state = model()
+    state.set_comparison(loads_ini(
+        "[S]\ni=2\ni_new=8\nsa[0].i=11\nsa[1].i=20\n"
+        "[Other]\ncname=Other\n[NewEmpty]\n"))
+    before, comparison = dumps_json(state.current), dumps_json(state.comparison)
+    state.copy_comparison([key("sa"), key("sa[1]"), key("i"), ("Other", ()), ("NewEmpty", ())])
+    assert state.current.sections["S"]["sa"] == [{"i": 11}, {"i": 20}, {"i": 30}]
+    assert state.current.sections["S"]["i"] == 2
+    assert "i_new" not in state.current.sections["S"]
+    assert state.current.sections["Other"] == {"cname": "Other"}
+    assert state.current.sections["NewEmpty"] == {}
+    assert dumps_json(state.comparison) == comparison
+    after = dumps_json(state.current)
+    state.undo()
+    assert dumps_json(state.current) == before and not state.can_undo
+    state.redo()
+    assert dumps_json(state.current) == after
+
+
+def test_copy_group_matches_path_tokens_not_text_prefixes():
+    state = model()
+    state.set_comparison(loads_ini("[S]\nsa[1].i=21\nsa[10].i=100\n"))
+    state.copy_comparison([key("sa[1]")])
+    assert state.current.sections["S"]["sa"] == [{"i": 10}, {"i": 21}, {"i": 30}]
+
+
+def test_copy_comparison_only_group_and_entire_section():
+    state = model()
+    state.copy_comparison([key("sa[1]")])
+    assert state.current.sections["S"]["sa"][1] == {"i": 20}
+    state.copy_comparison([("S", ())])
+    assert state.current.sections["S"]["i"] == 2
+    assert state.current.sections["S"]["i_new"] == 8
+    assert state.current.sections["S"]["sa"][2] == {"i": 30}
+
+
+def test_copy_section_and_group_with_missing_comparison_selection_rolls_back():
+    state = model()
+    before, token = dumps_json(state.current), state.token
+    with pytest.raises(ValueError, match="present in the comparison"):
+        state.copy_comparison([("S", ()), key("sa[2]")])
+    assert dumps_json(state.current) == before and state.token == token
+    assert not state.can_undo
+
+
+@pytest.mark.parametrize("current,comparison,selected", [
+    ("i=1", "i.cchild=x", "i"),
+    ("i.cchild=x", "i=1", "i"),
+])
+def test_copy_groups_with_shape_conflict_rolls_back_all(current, comparison, selected):
+    state = WranglerModel()
+    state.set_current(loads_ini(f"[S]\n{current}\n"))
+    state.set_comparison(loads_ini(f"[S]\n{comparison}\ni_new=9\n"))
+    before, token = dumps_json(state.current), state.token
+    with pytest.raises(ValueError, match="Conflicting|conflicting"):
+        state.copy_comparison([key("i_new"), key(selected)])
+    assert dumps_json(state.current) == before and state.token == token
+    assert not state.can_undo
+
+
 def test_missing_child_finding_does_not_mark_its_siblings():
     state = model()
     state.report = ValidationReport([

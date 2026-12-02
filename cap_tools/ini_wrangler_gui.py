@@ -10,7 +10,6 @@ from pathlib import Path
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from tkinter import font as tkfont
 
 from cap_tools._version import __version__
 from cap_tools import ini_wrangler_view_model as view_model
@@ -19,15 +18,11 @@ from cap_tools.ini_wrangler import WranglerError, default_diff_name, loads_diff,
 from cap_tools.ini_wrangler_view_model import (
     RowFilters, WranglerModel, display_value, evaluate_preview, load_document,
 )
-
-ACTIVE_SAVE_WARNING = (
-    "The CrysAlisPro online instance MUST be closed before proceeding. "
-    "Otherwise, loss of information and inconsistent instrument behavior can result"
-)
-
+from cap_tools.ini_metadata_gui import MetadataDialog
+from cap_tools.window_icons import set_application_icon
 
 class ActiveIniSaveDialog:
-    """Explicit active-file confirmation with a prominent operating warning."""
+    """Confirm an active-file save after reviewing the changes."""
 
     def __init__(self, parent, destination, changes):
         self.result = False
@@ -39,23 +34,15 @@ class ActiveIniSaveDialog:
         self.root.protocol("WM_DELETE_WINDOW", lambda: self.finish(False))
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(2, weight=1)
-        self.warning_font = tkfont.nametofont("TkDefaultFont", root=self.root).copy()
-        self.warning_font.configure(size=max(14, self.warning_font.actual("size") + 4), weight="bold")
-        self.warning_label = ttk.Label(
-            self.root, text=ACTIVE_SAVE_WARNING, foreground="#b00020",
-            font=self.warning_font, wraplength=1040, justify="left",
-        )
-        self.warning_label.grid(row=0, column=0, sticky="ew", padx=20, pady=(20, 16))
         folder = view_model.ACTIVE_INI_PATH.parent / "MicroED_ini_backup"
         self.info_label = ttk.Label(
             self.root,
             text=f"Active configuration:\n{destination}\n\nBackup folder:\n{folder}\n\n"
                  "Before overwriting an existing file, a timestamped backup will be stored. "
-                 "If the folder or backup cannot be created, saving will be aborted.\n\n"
-                 "Proceed only after closing the CrysAlisPro online instance.",
+                 "If the folder or backup cannot be created, saving will be aborted.",
             wraplength=1040, justify="left",
         )
-        self.info_label.grid(row=1, column=0, sticky="ew", padx=20)
+        self.info_label.grid(row=1, column=0, sticky="ew", padx=20, pady=(20, 0))
         listing = ttk.Frame(self.root)
         listing.grid(row=2, column=0, sticky="nsew", padx=20, pady=(12, 0))
         listing.columnconfigure(0, weight=1)
@@ -96,7 +83,7 @@ class ActiveIniSaveDialog:
 
     def _resize(self, event):
         if event.widget is self.root:
-            for label in (self.warning_label, self.info_label, self.change_summary):
+            for label in (self.info_label, self.change_summary):
                 label.configure(wraplength=max(400, event.width - 40))
 
     def finish(self, confirmed):
@@ -160,6 +147,7 @@ class IniWranglerApp:
         self.root = root if root is not None else tk.Tk()
         self.model = model if model is not None else WranglerModel()
         self.root.title(f"INI Wrangler ({__version__})")
+        set_application_icon(self.root, "ini_wrangler")
         self.root.geometry("1350x900")
         self.root.minsize(820, 600)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -197,8 +185,9 @@ class IniWranglerApp:
 
     def _build(self):
         ready = lambda: self.model.current is not None and not self.model.draft_pending
-        self._action("Open current…", self.open_current, lambda: True)
+        self._action("Open", self.open_current, lambda: True)
         self._action("Open active", self.open_active, lambda: True)
+        self._action("Metadata", self.edit_metadata, ready)
         self._action("Open comparison…", self.open_comparison, ready)
         self._action("Clear comparison", self.clear_comparison, lambda: ready() and self.model.comparison is not None)
         self._action("Load policy…", self.load_policy, ready)
@@ -207,7 +196,7 @@ class IniWranglerApp:
         self._action("Save As…", lambda: self.save(True), ready)
         self._action("Undo", self.undo, lambda: self.model.can_undo)
         self._action("Redo", self.redo, lambda: self.model.can_redo)
-        self._action("Copy comparison → current", self.copy_selected, lambda: ready() and self._selected_scalars("comparison"))
+        self._action("Copy comparison → current", self.copy_selected, lambda: ready() and self._selected_comparison_rows())
         self._action("Delete current entries", self.delete_selected, lambda: ready() and self._selected_scalars("current"))
         self._action("Export diff…", self.export_diff, lambda: ready() and self.model.comparison is not None)
         self._action("Apply diff / policy…", self.open_patch, ready)
@@ -215,8 +204,8 @@ class IniWranglerApp:
         menu = tk.Menu(self.root)
         self.root.configure(menu=menu)
         for label, actions in (
-            ("File", ["Open current…", "Open active", "Open comparison…", "Clear comparison", "Save", "Save As…", "Export diff…"]),
-            ("Edit", ["Undo", "Redo", "Copy comparison → current", "Delete current entries"]),
+            ("File", ["Open", "Open active", "Open comparison…", "Clear comparison", "Save", "Save As…", "Export diff…"]),
+            ("Edit", ["Undo", "Redo", "Metadata", "Copy comparison → current", "Delete current entries"]),
             ("Policy", ["Load policy…", "Clear policy", "Validate now", "Apply diff / policy…"]),
         ):
             submenu = tk.Menu(menu, tearoff=False)
@@ -230,7 +219,7 @@ class IniWranglerApp:
         toolbar = ttk.Frame(self.root, padding=6)
         toolbar.grid(row=0, column=0, sticky="ew")
         for row, names in enumerate((
-            ["Open current…", "Open active", "Open comparison…", "Load policy…", "Save", "Save As…", "Export diff…"],
+            ["Open", "Open active", "Open comparison…", "Load policy…", "Save", "Save As…", "Export diff…", "Metadata"],
             ["Copy comparison → current", "Delete current entries", "Undo", "Redo", "Apply diff / policy…", "Validate now"],
         )):
             for column, name in enumerate(names):
@@ -357,10 +346,16 @@ class IniWranglerApp:
         self.status.grid(row=4, column=0, sticky="ew")
 
     def _bind_keys(self):
-        for key, action in (("<Control-o>", "Open current…"), ("<Control-s>", "Save")):
+        for key, action in (("<Control-o>", "Open"), ("<Control-s>", "Save")):
             self.root.bind(key, lambda event, name=action: self.invoke(name))
         self.root.bind("<Control-z>", lambda event: self._history_key("Undo"))
         self.root.bind("<Control-y>", lambda event: self._history_key("Redo"))
+
+    def edit_metadata(self):
+        values = MetadataDialog(self.root, self.model.current).show()
+        if values is not None:
+            self.model.edit_metadata(**values)
+            self.refresh()
 
     def _history_key(self, name):
         if self.root.focus_get() is self.json_text or self._edit is not None:
@@ -387,6 +382,10 @@ class IniWranglerApp:
         keys = self._selected_keys()
         return bool(keys) and all(getattr(self._rows[key], f"{side}_present")
                                   and type(getattr(self._rows[key], side)) in (str, int, float) for key in keys)
+
+    def _selected_comparison_rows(self):
+        keys = self._selected_keys()
+        return bool(keys) and all(self._rows[key].comparison_present for key in keys)
 
     def _sync_actions(self):
         for name, (_, enabled) in self._actions.items():
@@ -661,6 +660,7 @@ class IniWranglerApp:
         path = Path(path)
         active = view_model.is_active_ini(path)
         if active:
+            view_model.require_cap_online_closed()
             preview = self.model.active_save_preview(path)
             if not self.confirm_active_save(path, preview.diff):
                 return False

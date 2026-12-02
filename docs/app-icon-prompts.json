@@ -1,0 +1,31 @@
+{
+  "generator": "Built-in image_gen",
+  "generated_on": "2026-12-02",
+  "transparent_background": true,
+  "ico_sizes": [
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    96,
+    128,
+    256
+  ],
+  "icons": [
+    {
+      "name": "ini_wrangler",
+      "png": "cap_tools/ini_wrangler_icon.png",
+      "ico": "cap_tools/ini_wrangler.ico",
+      "prompt": "Use case: stylized-concept. Asset type: a production Windows desktop application icon, square canvas, genuinely transparent background. Style: familiar Windows INI document icon, clean Fluent-inspired restrained dimensional shading, bold simple silhouette and crisp edges, not photorealistic. White/light silver upright paper sheet with folded upper-right corner, medium slate outline, dark slate INI heading and two short blue-gray configuration lines. The exact text is INI, in large bold simple sans-serif; no other lettering. Center the complete silhouette, filling roughly 85% of the square with equal transparent padding; no clipping. Keep all shapes thick and simple enough for 16-32 pixel icons. No surrounding tile, no checkerboard drawn into the image, no opaque background, no cast shadow outside the silhouette, no watermark. Primary request: INI Wrangler application. Overlay a large, unmistakable steel-gray open-ended wrench diagonally across the lower half of the document. The wrench must remain visually distinct against the white sheet, with a darker edge and a small blue accent. The document and wrench are the only objects. One icon only."
+    },
+    {
+      "name": "configuration_switcher",
+      "png": "cap_tools/configuration_switcher_icon.png",
+      "ico": "cap_tools/configuration_switcher.ico",
+      "prompt": "Use case: stylized-concept. Asset type: a production Windows desktop application icon, square canvas, genuinely transparent background. Style: familiar Windows INI document icon, clean Fluent-inspired restrained dimensional shading, bold simple silhouette and crisp edges, not photorealistic. White/light silver upright paper sheet with folded upper-right corner, medium slate outline, dark slate INI heading and two short blue-gray configuration lines. The exact text is INI, in large bold simple sans-serif; no other lettering. Center the complete silhouette, filling roughly 85% of the square with equal transparent padding; no clipping. Keep all shapes thick and simple enough for 16-32 pixel icons. No surrounding tile, no checkerboard drawn into the image, no opaque background, no cast shadow outside the silhouette, no watermark. Primary request: Configuration Switcher application. Overlay two large thick horizontal arrows across the lower half of the document, one cobalt blue pointing right above one teal green pointing left. The two opposite arrows clearly communicate switching between configurations. The document and the two arrows are the only objects; no wrench or gears, no electrical bolt or power symbol. One icon only."
+    }
+  ]
+}

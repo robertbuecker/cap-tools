@@ -12,8 +12,8 @@ from unittest.mock import patch as mock_patch
 from PIL import ImageGrab
 
 from cap_tools.ini_validation import ValidationPolicy, ValidationRule, read_policy
-from cap_tools.ini_wrangler import dumps_json, read_diff
-from cap_tools.ini_wrangler_gui import ACTIVE_SAVE_WARNING, ActiveIniSaveDialog, IniWranglerApp, PatchDialog
+from cap_tools.ini_wrangler import dumps_json, loads_ini, read_diff
+from cap_tools.ini_wrangler_gui import ActiveIniSaveDialog, IniWranglerApp, PatchDialog
 from cap_tools.ini_wrangler_view_model import WranglerModel, load_document
 
 
@@ -121,10 +121,7 @@ def run(screenshots: Path | None = None):
                 changes = state.active_save_preview(active).diff
                 warning_dialog = ActiveIniSaveDialog(root, active, changes)
                 root.update()
-                assert warning_dialog.warning_label.cget("text") == ACTIVE_SAVE_WARNING
-                assert warning_dialog.warning_font.actual("weight") == "bold"
-                assert warning_dialog.warning_font.actual("size") >= 14
-                assert str(warning_dialog.warning_label.cget("foreground")) == "#b00020"
+                assert "Backup folder" in warning_dialog.info_label.cget("text")
                 assert str(warning_dialog.cancel_button.cget("default")) == "active"
                 items = warning_dialog.changes_tree.get_children()
                 assert len(items) == len(changes.changes)
@@ -231,8 +228,26 @@ def run(screenshots: Path | None = None):
         for button in app._buttons.values():
             assert button.winfo_rootx() + button.winfo_width() <= root.winfo_rootx() + root.winfo_width()
         screenshot("single-minimum")
+        state.set_current(loads_ini("[S]\nsa[0].ione=1\nsa[0].ikeep=3\nsb.ione=1\n"))
+        state.set_comparison(loads_ini("[S]\nsa[0].ione=2\nsa[0].itwo=4\nsb.ione=2\nsb.itwo=5\n"))
+        app.search.set("ione")
+        app.refresh()
+        root.update()
+        groups = [("S", ("sa", 0)), ("S", ("sb",))]
+        iids = [iid for iid, key in app._iid_keys.items() if key in groups]
+        assert len(iids) == 2
+        assert all(row.path != "sa[0].itwo" for row in state.filtered_rows(app.filters()))
+        app.tree.selection_set(iids)
+        root.update()
+        assert app._selected_comparison_rows()
+        before_groups = dumps_json(state.current)
+        app.invoke("Copy comparison → current")
+        assert state.current.sections["S"]["sa"][0] == {"ione": 2, "ikeep": 3, "itwo": 4}
+        assert state.current.sections["S"]["sb"] == {"ione": 2, "itwo": 5}
+        app.undo()
+        assert dumps_json(state.current) == before_groups
         print(json.dumps({"result": "passed", "aligned_rows": len(app._iid_keys),
-                          "checks": ["comparison", "cell edit during validation", "copy/delete", "undo", "save/save-as", "active file indicator/confirmation/backup", "diff export", "filter", "draft", "preview cancel/accept", "missing finding", "single/small"]}))
+                          "checks": ["comparison", "cell edit during validation", "copy/delete", "filtered multi-group copy", "undo", "save/save-as", "active file indicator/confirmation/backup", "diff export", "filter", "draft", "preview cancel/accept", "missing finding", "single/small"]}))
     finally:
         app.destroy()
 

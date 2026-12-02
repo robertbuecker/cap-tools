@@ -7,6 +7,7 @@ import pytest
 
 from cap_tools import ini_wrangler_view_model as vm
 from cap_tools import ini_wrangler_gui as gui
+from cap_tools import utils
 from cap_tools.ini_wrangler import loads_ini, read_ini
 
 
@@ -15,6 +16,7 @@ def active(tmp_path, monkeypatch):
     path = tmp_path / "CrysAlisMicroEDConfig_ver3.ini"
     path.write_bytes(b"\xef\xbb\xbf[S]\r\ni=1\r\n; Original comment\r\n")
     monkeypatch.setattr(vm, "ACTIVE_INI_PATH", path)
+    monkeypatch.setattr(utils, "is_cap_online_running", lambda: False)
     return path
 
 
@@ -53,6 +55,17 @@ def test_active_save_requires_confirmation_then_backs_up_original_bytes(active):
     assert backup.read_bytes() == original
     assert read_ini(active).sections["S"]["i"] == 2
     assert model.last_backup_path == backup and not model.dirty
+
+
+def test_atomic_alias_save_keeps_model_on_canonical_active_file(active, tmp_path):
+    alias = tmp_path / "alias.ini"
+    os.link(active, alias)
+    model = edited_model(alias)
+    model.save(confirm_active=True)
+    assert model.current_path == active and model.current_is_active
+    model.edit_value(("S", ("i",)), "3")
+    model.save(confirm_active=True)
+    assert read_ini(active).sections["S"]["i"] == 3
 
 
 def test_timestamp_collision_keeps_each_previous_version(active, monkeypatch):
@@ -223,11 +236,66 @@ def test_new_active_destination_requires_confirmation_but_has_nothing_to_back_up
     assert read_ini(active).sections["S"]["i"] == 5
 
 
-def test_active_warning_uses_requested_operating_message():
-    assert gui.ACTIVE_SAVE_WARNING == (
-        "The CrysAlisPro online instance MUST be closed before proceeding. "
-        "Otherwise, loss of information and inconsistent instrument behavior can result"
-    )
+@pytest.mark.parametrize("save_as", [False, True])
+def test_gui_blocks_active_save_when_cap_running(active, tmp_path, monkeypatch, save_as):
+    model = edited_model(active)
+    if save_as:
+        model.current_path = tmp_path / "ordinary.ini"
+    app = bare_app(model)
+    app.confirm_active_save = Mock()
+    original = active.read_bytes()
+    monkeypatch.setattr(gui.filedialog, "asksaveasfilename", Mock(return_value=str(active)))
+    monkeypatch.setattr(utils, "is_cap_online_running", lambda: True)
+    error = Mock()
+    monkeypatch.setattr(gui.messagebox, "showerror", error)
+    app._edit = None
+    app._actions = {"save": (lambda: app.save(save_as), lambda: True)}
+    app.invoke("save")
+    assert "CrysAlisPro Online is running" in error.call_args.args[1]
+    app.confirm_active_save.assert_not_called()
+    assert active.read_bytes() == original and model.dirty
+    assert not (active.parent / "MicroED_ini_backup").exists()
+
+
+def test_cap_starting_during_confirmation_blocks_save(active, monkeypatch):
+    model = edited_model(active)
+    app = bare_app(model)
+    original = active.read_bytes()
+    monkeypatch.setattr(utils, "is_cap_online_running", Mock(side_effect=[False, True]))
+    app.confirm_active_save = Mock(return_value=True)
+    with pytest.raises(ValueError, match="Online is running"):
+        app.save()
+    assert active.read_bytes() == original and model.dirty
+    assert not (active.parent / "MicroED_ini_backup").exists()
+
+
+def test_cap_starting_during_backup_blocks_write(active, monkeypatch):
+    model = edited_model(active)
+    original = active.read_bytes()
+    monkeypatch.setattr(utils, "is_cap_online_running", Mock(side_effect=[False, True]))
+    with pytest.raises(ValueError, match="Online is running"):
+        model.save(confirm_active=True)
+    assert active.read_bytes() == original and model.dirty
+    backups = list((active.parent / "MicroED_ini_backup").glob("*.ini"))
+    assert len(backups) == 1 and backups[0].read_bytes() == original
+
+
+def test_probe_failure_blocks_active_save(active, monkeypatch):
+    model = edited_model(active)
+    original = active.read_bytes()
+    monkeypatch.setattr(utils, "is_cap_online_running", Mock(side_effect=OSError("access denied")))
+    with pytest.raises(ValueError, match="Cannot check.*access denied"):
+        model.save(confirm_active=True)
+    assert active.read_bytes() == original and model.dirty
+    assert not (active.parent / "MicroED_ini_backup").exists()
+
+
+def test_non_active_save_allowed_when_cap_running(active, tmp_path, monkeypatch):
+    model = edited_model(active)
+    monkeypatch.setattr(utils, "is_cap_online_running", lambda: True)
+    destination = tmp_path / "copy.ini"
+    model.save(destination)
+    assert read_ini(destination).sections["S"]["i"] == 2
 
 
 def test_active_preview_uses_current_disk_values_and_lists_all_operations(active):

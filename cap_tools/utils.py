@@ -20,6 +20,35 @@ import pandas as pd
 from cap_tools._version import VERSION_TAG
 
 
+def is_cap_online_running() -> bool:
+    """Check for CAP Online's named mutex in the current Windows session.
+
+    An inability to check raises OSError; it must not be treated as absence.
+    This is a snapshot and does not prevent CAP from starting afterwards.
+    """
+    if sys.platform != "win32":
+        raise OSError("CAP Online mutex detection requires Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    open_mutex = kernel32.OpenMutexW
+    open_mutex.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+    open_mutex.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+    handle = open_mutex(0x00100000, False, "OD_CCD_MUTEX")  # SYNCHRONIZE
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 2:  # ERROR_FILE_NOT_FOUND
+            return False
+        raise ctypes.WinError(error)
+    if not close_handle(handle):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return True
+
+
 def get_resource_path(filename: str) -> str:
     """Return a resource path for a source checkout or cx_Freeze build."""
     if getattr(sys, "frozen", False):

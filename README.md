@@ -268,6 +268,52 @@ python -m pytest tests/test_ini_validation.py tests/test_ini_wrangler.py tests/t
 
 ## INI Wrangler desktop editor
 
+### Configuration Switcher
+
+The switcher applies selected instrument settings between saved configurations,
+such as 120 kV and 200 kV alignments. Its main screen contains the current name,
+a configuration selector, **Apply**, and protected **Instrument setup**. Apply
+opens the comparison and confirmation window. All configuration creation and
+metadata editing are in setup, behind the qualified-service-personnel warning.
+
+```powershell
+python configuration_switcher.py
+python -m cap_tools.configuration_switcher_gui "D:\Instrument records\config_switcher"
+```
+
+The default configuration folder is `C:\Xcalibur\CrysAlisINI\config_switcher`.
+Startup asks before creating it, and enters setup if `switcher.json` is missing.
+Changing the folder is available only through the command line. The starting
+selection reproduces the nine calibration/optics sections from the existing
+service selection; review it in setup for the instrument.
+
+Use **Create from current INI** for the first saved configuration without loading
+a file. Identify the current configuration in **Current INI details** by copying
+metadata from its saved record. Until identity is known, Apply is blocked.
+**Create from reference INI** reads values from an opened reference. Reusing a
+name asks whether to overwrite the saved configuration; there is no Refresh action.
+
+Before applying, current alignments are captured automatically. Selected entries
+absent from the target are removed; unselected settings stay current. Hardware
+voltage is changed separately. Instrument naming is descriptive metadata and is
+updated silently when applying. Existing configuration folders remain compatible.
+The cx_Freeze distribution includes `configuration_switcher.exe`.
+
+See the [user guide](docs/configuration-switcher-guide.md) for setup, metadata,
+permissions, file contents, and recovery. The
+[operator workflow notes](docs/configuration-switcher-usability.md) describe the
+simplified semantics and validation. General Wrangler retains its **Metadata**
+editor for whichever document is open as Current, followed by a separate Save.
+
+### General INI Wrangler
+
+The cx_Freeze distribution includes `ini_wrangler.exe` and
+`configuration_switcher.exe` alongside
+`finalization_viewer.exe`, `calibrate_dd.exe`, and `generate_learning_set.exe`.
+Screening viewer remains source-only. Build the versioned ZIP with
+`python setup_cx.py build_exe`; the archive is written to
+`dist-cx/cap-tools-<VERSION>.zip`.
+
 Launch the standalone Tkinter editor with optional current, comparison, and policy
 paths. It uses the same readers, writers, diffs, and validation engine as the CLI:
 
@@ -290,10 +336,11 @@ Current label has a red background and an explicit **[ACTIVE INI]** marker,
 including when it was opened through the ordinary file picker or startup path.
 
 Every **Save** or **Save As** checks the destination, so saving another file onto
-the active path is also detected. Saving there requires a warning confirmation
-with **Cancel** as the default. The dialog shows this prominent, large, bold red
-warning: **The CrysAlisPro online instance MUST be closed before proceeding.
-Otherwise, loss of information and inconsistent instrument behavior can result**.
+the active path is also detected. Saving there is blocked with an error if
+CrysAlisPro Online is running or its state cannot be checked. The check probes
+the `OD_CCD_MUTEX` mutex in the current Windows session before confirmation and
+again before writing. It is a snapshot, so do not start CrysAlisPro Online while
+a save is in progress. The confirmation has **Cancel** as the default.
 The dialog includes a scrollable list of additions, deletions, and changes, with
 full entry paths and on-disk/proposed values, plus section additions/removals.
 It compares against the actual destination on disk rather than the originally
@@ -307,21 +354,24 @@ previous backups are never overwritten or automatically pruned. The subfolder
 is created when needed; folder creation or backup failure
 aborts before writing to the active file. Cancellation leaves the file and edit
 state unchanged. The status bar shows the backup path after a successful active
-save. Saving a copy elsewhere does not trigger the active-file warning or backup.
+save. Saving a copy elsewhere does not trigger the active-file confirmation or backup.
 
 - Double-click a current value or press **F2** to edit an existing scalar. Text
   values are edited without JSON quotes; numeric fields use CAP's existing type
   decoder. Malformed numeric text is retained with a parser diagnostic.
-- Select scalar rows and use **Copy comparison → current** to copy values or add
-  missing entries. **Delete current entries** removes only the selected current
-  scalar entries. Each operation is transactional; incompatible shapes do not
-  partially change the file. Container editing is available through JSON.
+- Select one or more scalar rows, groups, array elements, or sections and use
+  **Copy comparison → current** to copy comparison values or add missing entries.
+  Group copies include all descendants, even those hidden by filters; current-only
+  entries remain. Overlapping selections are copied once. **Delete current entries**
+  removes only selected current scalar entries. Each operation is transactional;
+  incompatible shapes do not partially change the file. Container editing is
+  available through JSON.
 - **Undo/Redo** cover cell edits, copies, deletions, JSON commits, and accepted
   patches. Save establishes a new saved state without clearing edit history.
 - The **JSON** tab edits the complete current document. **Apply JSON** parses and
   commits it as one history operation; **Revert** restores the committed version.
   Pending drafts suspend saving, editing, and analysis. Invalid JSON leaves the
-  committed document intact. Unsaved changes prompt on Open current and Close.
+  committed document intact. Unsaved changes prompt on Open and Close.
 - **Save/Save As** writes the entire current document. Use a `.json` filename for
   structured JSON, or `.ini` for INI. Ordinary saves allow policy errors, so work
   in progress can be saved. Saves cannot overwrite the comparison or active

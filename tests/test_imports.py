@@ -14,8 +14,6 @@ def test_public_modules_import():
         "cap_tools.ini_wrangler_view_model",
         "cap_tools.ini_wrangler_gui",
         "cap_tools.configuration_switcher_gui",
-        "cap_tools.screening",
-        "cap_tools.screening_viewer",
     ]:
         importlib.import_module(module_name)
 
@@ -44,7 +42,6 @@ def test_compatibility_launchers_are_thin():
         "calibrate_dd.py",
         "finalization_viewer.py",
         "generate_learning_set.py",
-        "screening_viewer.py",
         "ini_wrangler.py",
     ]:
         text = (root / script).read_text(encoding="utf-8")
@@ -59,7 +56,6 @@ def test_console_script_targets_import():
     assert set(scripts) == {
         "cap-tools-calibrate-dd",
         "cap-tools-finalization-viewer",
-        "cap-tools-screening-viewer",
         "cap-tools-learning-set",
         "cap-tools-configuration-switcher",
     }
@@ -78,7 +74,6 @@ def test_legacy_cell_clustering_surface_removed():
     for module_name in [
         "cap_tools.widgets",
         "cap_tools.finalization_viewer",
-        "cap_tools.screening_viewer",
     ]:
         module = importlib.import_module(module_name)
         assert not hasattr(module, "CellList")

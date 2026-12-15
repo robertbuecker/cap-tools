@@ -2,12 +2,13 @@
 
 Auxiliary electron diffraction tools for CrysAlisPro workflows.
 
-This major branch is being refactored toward four maintained applications:
+The maintained applications are:
 
 - finalization viewer
 - detector distance calibration
-- screening viewer
 - learning set generator
+- INI Wrangler
+- Configuration Switcher
 
 CAP automation is delegated to `cap-auto`; native `.rodhypix` file access is delegated to `rodhypix`.
 
@@ -310,7 +311,7 @@ editor for whichever document is open as Current, followed by a separate Save.
 The cx_Freeze distribution includes `ini_wrangler.exe` and
 `configuration_switcher.exe` alongside
 `finalization_viewer.exe`, `calibrate_dd.exe`, and `generate_learning_set.exe`.
-Screening viewer remains source-only. Build the versioned ZIP with
+Build the versioned ZIP with
 `python setup_cx.py build_exe`; the archive is written to
 `dist-cx/cap-tools-<VERSION>.zip`.
 

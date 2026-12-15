@@ -16,7 +16,6 @@ dependencies = [
     "cap-auto",
     "rodhypix",
     "tifffile",
-    "peakfinder8",
     "matplotlib",
     "numpy",
     "pandas",
@@ -32,7 +31,6 @@ ui = ["ttkwidgets"]
 [project.scripts]
 cap-tools-calibrate-dd = "cap_tools.calibrate_dd:main_cli"
 cap-tools-finalization-viewer = "cap_tools.finalization_viewer:main_cli"
-cap-tools-screening-viewer = "cap_tools.screening_viewer:main_cli"
 cap-tools-learning-set = "cap_tools.learning_set:main_cli"
 cap-tools-configuration-switcher = "cap_tools.configuration_switcher_gui:main_cli"
 

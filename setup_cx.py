@@ -42,7 +42,7 @@ def _add_package_source_roots(package_names: tuple[str, ...]) -> None:
 
 
 _assert_expected_env()
-_add_package_source_roots(("cap_auto", "peakfinder8", "rodhypix"))
+_add_package_source_roots(("cap_auto", "rodhypix"))
 TCL_LIBRARY = Path(sys.prefix) / "Library" / "lib" / "tcl8.6"
 TK_LIBRARY = Path(sys.prefix) / "Library" / "lib" / "tk8.6"
 if not (TCL_LIBRARY / "init.tcl").exists():
@@ -88,7 +88,6 @@ includes = [
 ]
 
 excludes = [
-    "cap_tools.screening_viewer",
     "backports",
     "colorama",
     "comm",
@@ -160,7 +159,7 @@ build_exe_options = {
     ],
     "include_files": include_files,
     "includes": includes,
-    "packages": ["cap_tools", "cap_auto", "peakfinder8", "rodhypix", "tifffile"],
+    "packages": ["cap_tools", "cap_auto", "rodhypix", "tifffile"],
     "excludes": excludes,
     "include_msvcr": True,
     "optimize": 1,

@@ -62,7 +62,6 @@ if "--print-version-tag" in sys.argv:
     raise SystemExit
 
 include_files = [
-    ("cell_tool_icon.ico", "cell_tool_icon.ico"),
     ("cap_tools/finalization_viewer.ico", "finalization_viewer.ico"),
     ("cap_tools/finalization_viewer_icon.png", "finalization_viewer_icon.png"),
     ("cap_tools/ini_wrangler.ico", "ini_wrangler.ico"),
